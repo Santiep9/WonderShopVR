@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8a48de2169d573144b152eee30a2e249, type: 3}
+  m_Name: EspadaAcero
+  m_EditorClassIdentifier: Assembly-CSharp::ItemData
+  displayName: Espada Acero
+  slot: 6
+  weaponClass: 1
+  tier: 2
+  isMetal: 1
+  defectChance: 0.25
+  upgradedVersion: {fileID: 0}
+  worldPrefab: {fileID: 8855742553329791183, guid: 2b5b025bca8c4664bbef758d88eca48a, type: 3}
+  brokenPrefab: {fileID: 0}
+  crackClip: {fileID: 0}
+  breakClip: {fileID: 0}
