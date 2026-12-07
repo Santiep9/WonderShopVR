@@ -23,6 +23,9 @@ public class RoundClock : MonoBehaviour
     [Tooltip("Suena cuando la aguja llega a XII.")]
     [SerializeField] AudioClip endClip;
 
+    [SerializeField] PileDropper pileDropper;
+    bool fiebreLanzada = false;
+
     [Header("Eventos")]
     public UnityEvent onRoundStarted;
     [Tooltip("La aguja ha llegado a XII: fin de la ronda.")]
@@ -45,6 +48,7 @@ public class RoundClock : MonoBehaviour
     public void StartRound()
     {
         if (!Application.isPlaying || IsRunning) return;
+        fiebreLanzada = false;
         timeLeft = RoundSeconds;
         lastSecond = Mathf.CeilToInt(timeLeft);
         IsRunning = true;
@@ -90,6 +94,8 @@ public class RoundClock : MonoBehaviour
         lastSecond = second;
         ShowSeconds(second);
         Play(tickClip);
+
+        if(!fiebreLanzada) FiebreDeOro();
     }
 
     // 1 minuto = 30° (un número). Ángulo positivo = sentido horario visto de frente.
@@ -102,5 +108,15 @@ public class RoundClock : MonoBehaviour
     void Play(AudioClip clip)
     {
         if (audioSource != null && clip != null) audioSource.PlayOneShot(clip);
+    }
+
+    void FiebreDeOro()
+    {
+        if(timeLeft < 10)
+        {
+            Debug.Log("reloj: fiebre de oro");
+            pileDropper.fiebreDeOroObj = true;
+            fiebreLanzada = true;
+        }
     }
 }

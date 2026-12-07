@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using Unity.XR.CoreUtils;
+using UnityEditor.Searcher;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
@@ -23,6 +24,7 @@ public class PileDropper : MonoBehaviour
 
     [Header("Referencias")]
     [SerializeField] ObjectPool pool;
+    [SerializeField] ObjectPool poolTier3;
     [SerializeField] PileGrate grate;
     [Tooltip("Punto hacia el que se gira la vista del jugador. Vacío = este objeto.")]
     [SerializeField] Transform lookTarget;
@@ -97,6 +99,10 @@ public class PileDropper : MonoBehaviour
 
     public bool IsDropping => routine != null;
 
+    public bool fiebreDeOroObj = false;
+    private bool esCaidaDeOro = false;
+    public int startOfTier3Obj = 30;
+
     void Start()
     {
         if (xrOrigin == null) xrOrigin = FindFirstObjectByType<XROrigin>();
@@ -109,13 +115,22 @@ public class PileDropper : MonoBehaviour
 
     void Update()
     {
+        if (fiebreDeOroObj)
+        {
+            fiebreDeOroObj = false;
+            esCaidaDeOro = true;
+            StartDrop();
+        }
+
         if (trigger != DropTrigger.WhenLookedAt || triggered || routine != null) return;
 
         lookTimer = IsLookedAt() ? lookTimer + Time.deltaTime : 0f;
         if (lookTimer < lookTime) return;
 
         triggered = true;
+        
         StartDrop(startDelay);
+        
     }
 
     // Mira a algún punto de la columna que va del suelo de la caída a la verja.
@@ -170,6 +185,7 @@ public class PileDropper : MonoBehaviour
         lookTimer = 0f;
         dropped.Clear();
         if (pool != null) pool.ReturnAll();
+        if (poolTier3 != null) poolTier3.ReturnAll();
         if (grate != null) grate.CloseInstant();
     }
 
@@ -178,7 +194,6 @@ public class PileDropper : MonoBehaviour
         if (delay > 0f) yield return new WaitForSeconds(delay);
 
         onDropStarted?.Invoke();
-        if (redirectView) StartCoroutine(RedirectView());
 
         if (grate != null)
         {
@@ -188,25 +203,54 @@ public class PileDropper : MonoBehaviour
 
         dropped.Clear();
         int total = dropCount > 0 ? Mathf.Min(dropCount, pool.AvailableCount) : pool.AvailableCount;
-        for (int i = 0; i < total; i++)
+        int totalTier3 = poolTier3.AvailableCount;
+
+
+        Debug.Log("pila: empiezo caida, fiebre?" + esCaidaDeOro);
+
+        if(esCaidaDeOro)
         {
-            var go = pool.Get();
-            if (go == null) break;
-
-            // Espera a que haya hueco: si aparece solapado, la física lo expulsa a gran velocidad.
-            float radius = EstimateRadius(go);
-            Vector3 position;
-            float waitedForSpace = 0f;
-            while (!TryFindFreeSpot(radius, out position) && waitedForSpace < 2f)
+            for (int i = 0; i < totalTier3; i++)
             {
-                waitedForSpace += Time.deltaTime;
-                yield return null;
+                Debug.Log("pila: suelto objeto de oro");
+                var go = poolTier3.Get();
+                if (go == null) break;
+
+                // Espera a que haya hueco: si aparece solapado, la física lo expulsa a gran velocidad.
+                float radius = EstimateRadius(go);
+                Vector3 position;
+                float waitedForSpace = 0f;
+                while (!TryFindFreeSpot(radius, out position) && waitedForSpace < 2f)
+                {
+                    waitedForSpace += Time.deltaTime;
+                    yield return null;
+                }
+
+                Launch(go, position);
+                yield return new WaitForSeconds(Random.Range(spawnInterval.x, spawnInterval.y));
             }
-
-            Launch(go, position);
-            yield return new WaitForSeconds(Random.Range(spawnInterval.x, spawnInterval.y));
         }
+        else
+        {
+            for (int i = 0; i < total; i++)
+            {
+                var go = pool.Get();
+                if (go == null) break;
 
+                // Espera a que haya hueco: si aparece solapado, la física lo expulsa a gran velocidad.
+                float radius = EstimateRadius(go);
+                Vector3 position;
+                float waitedForSpace = 0f;
+                while (!TryFindFreeSpot(radius, out position) && waitedForSpace < 2f)
+                {
+                    waitedForSpace += Time.deltaTime;
+                    yield return null;
+                }
+
+                Launch(go, position);
+                yield return new WaitForSeconds(Random.Range(spawnInterval.x, spawnInterval.y));
+            }
+        }
         float quiet = 0f, waited = 0f;
         while (quiet < settleTime && waited < maxSettleWait)
         {
@@ -217,8 +261,17 @@ public class PileDropper : MonoBehaviour
 
         if (closeGrateWhenDone && grate != null) grate.Close();
         routine = null;
-        Debug.Log($"[Pila] Han caído {dropped.Count} objetos. Empieza la ronda.", this);
-        onPileLanded?.Invoke();
+        if(!esCaidaDeOro)
+        {
+            Debug.Log($"[Pila] Han caído {dropped.Count} objetos. Empieza la ronda.", this);
+            onPileLanded?.Invoke();
+        }
+        else
+        {
+            Debug.Log("Fiebre de oro terminada");
+        }
+        
+        esCaidaDeOro = false;
     }
 
     bool TryFindFreeSpot(float radius, out Vector3 position)
@@ -325,35 +378,6 @@ public class PileDropper : MonoBehaviour
             if (d.body.linearVelocity.sqrMagnitude > limit) return false;
         }
         return true;
-    }
-
-    IEnumerator RedirectView()
-    {
-        if (xrOrigin == null || xrOrigin.Camera == null) yield break;
-
-        Transform cam = xrOrigin.Camera.transform;
-        Vector3 up = xrOrigin.Origin.transform.up;
-        Vector3 target = (lookTarget != null ? lookTarget : transform).position;
-        Vector3 forward = Vector3.ProjectOnPlane(cam.forward, up);
-        Vector3 toTarget = Vector3.ProjectOnPlane(target - cam.position, up);
-        if (forward.sqrMagnitude < 1e-4f || toTarget.sqrMagnitude < 1e-4f) yield break;
-
-        float angle = Vector3.SignedAngle(forward, toTarget, up);
-        if (redirectDuration <= 0f)
-        {
-            xrOrigin.RotateAroundCameraUsingOriginUp(angle);
-            yield break;
-        }
-
-        float applied = 0f, t = 0f;
-        while (t < 1f)
-        {
-            t = Mathf.Min(1f, t + Time.deltaTime / redirectDuration);
-            float wanted = angle * Mathf.SmoothStep(0f, 1f, t);
-            xrOrigin.RotateAroundCameraUsingOriginUp(wanted - applied);
-            applied = wanted;
-            yield return null;
-        }
     }
 
     void OnDrawGizmos()
